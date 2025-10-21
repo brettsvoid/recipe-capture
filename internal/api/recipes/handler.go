@@ -31,8 +31,13 @@ func fetchHandler(service svc.Service) http.Handler {
 	}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		logger := middleware.LoggerFromContext(r.Context())
+
 		if r.Method != http.MethodPost {
 			w.Header().Set("Allow", http.MethodPost)
+			if logger != nil {
+				logger.Warn("method not allowed")
+			}
 			renderProblem(w, r, http.StatusMethodNotAllowed, codeMethodNotAllowed, "only POST is allowed")
 			return
 		}
@@ -41,17 +46,26 @@ func fetchHandler(service svc.Service) http.Handler {
 
 		req, err := decodeFetchRequest(r.Body)
 		if err != nil {
+			if logger != nil {
+				logger.Warn("invalid fetch request payload", "error", err)
+			}
 			renderProblem(w, r, http.StatusBadRequest, codeInvalidRequest, err.Error())
 			return
 		}
 
 		if strings.TrimSpace(req.URL) == "" {
+			if logger != nil {
+				logger.Warn("fetch request missing url")
+			}
 			renderProblem(w, r, http.StatusBadRequest, codeInvalidURL, "url is required")
 			return
 		}
 
 		result, err := service.Fetch(r.Context(), req.URL)
 		if err != nil {
+			if logger != nil {
+				logger.Warn("recipe fetch failed", "url", req.URL, "error", err)
+			}
 			handleServiceError(w, r, err)
 			return
 		}
@@ -59,6 +73,14 @@ func fetchHandler(service svc.Service) http.Handler {
 		resp := fetchResponse{
 			RequestID: middleware.RequestIDFromContext(r.Context()),
 			Recipe:    buildRecipeDTO(result),
+		}
+
+		if logger != nil {
+			logger.Info("recipe fetched successfully",
+				"recipe_id", result.ID,
+				"title", result.Title,
+				"url", result.SourceURL,
+			)
 		}
 
 		writeJSON(w, http.StatusOK, resp)

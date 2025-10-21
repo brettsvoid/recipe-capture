@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -51,7 +52,8 @@ func TestFetchHandler_Success(t *testing.T) {
 		},
 	}
 
-	handler := middleware.RequestID(fetchHandler(service))
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	handler := middleware.RequestID(middleware.Logging(logger)(fetchHandler(service)))
 
 	body := bytes.NewBufferString(`{"url":"https://example.com/recipe"}`)
 	req := httptest.NewRequest(http.MethodPost, "/v1/recipes:fetch", body)
@@ -87,7 +89,8 @@ func TestFetchHandler_Success(t *testing.T) {
 }
 
 func TestFetchHandler_ValidationErrors(t *testing.T) {
-	handler := middleware.RequestID(fetchHandler(stubService{}))
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	handler := middleware.RequestID(middleware.Logging(logger)(fetchHandler(stubService{})))
 
 	tests := []struct {
 		name       string
@@ -183,11 +186,12 @@ func TestFetchHandler_ServiceErrors(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			handler := middleware.RequestID(fetchHandler(stubService{
+			logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+			handler := middleware.RequestID(middleware.Logging(logger)(fetchHandler(stubService{
 				fetchFunc: func(ctx context.Context, url string) (domain.Recipe, error) {
 					return domain.Recipe{}, tt.err
 				},
-			}))
+			})))
 
 			req := httptest.NewRequest(http.MethodPost, "/v1/recipes:fetch", bytes.NewBufferString(`{"url":"https://example.com/recipe"}`))
 			rec := httptest.NewRecorder()

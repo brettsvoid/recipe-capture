@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"log"
 	"net/http"
 	"os"
 	"os/signal"
@@ -12,6 +11,7 @@ import (
 	"recipe-capture/internal/api/middleware"
 	apirecipes "recipe-capture/internal/api/recipes"
 	"recipe-capture/internal/config"
+	"recipe-capture/internal/logging"
 	"recipe-capture/internal/providers/recipefetcher"
 	"recipe-capture/internal/recipes"
 )
@@ -19,7 +19,7 @@ import (
 func main() {
 	cfg := config.Load()
 
-	logger := log.New(os.Stdout, "", log.LstdFlags)
+	logger := logging.New(cfg.Log)
 
 	provider := recipefetcher.NewGoRecipeProvider()
 	service := recipes.NewService(provider)
@@ -27,7 +27,7 @@ func main() {
 	mux := http.NewServeMux()
 	apirecipes.Register(mux, service)
 
-	handler := middleware.RequestID(mux)
+	handler := middleware.RequestID(middleware.Logging(logger)(mux))
 
 	server := &http.Server{
 		Addr:         cfg.Addr(),
@@ -41,19 +41,22 @@ func main() {
 	defer stop()
 
 	go func() {
-		logger.Printf("server listening on %s", cfg.Addr())
+		logger.Info("server listening", "addr", cfg.Addr())
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			logger.Fatalf("server error: %v", err)
+			logger.Error("server error", "error", err)
+			os.Exit(1)
 		}
 	}()
 
 	<-shutdownCtx.Done()
-	logger.Println("shutdown signal received")
+	logger.Info("shutdown signal received")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
 	if err := server.Shutdown(ctx); err != nil {
-		logger.Printf("graceful shutdown failed: %v", err)
+		logger.Error("graceful shutdown failed", "error", err)
+	} else {
+		logger.Info("server shutdown complete")
 	}
 }
