@@ -1,0 +1,16 @@
+# Go build caches
+.gocache/
+.gomodcache/
+
+# Binaries and build outputs
+bin/
+*.test
+*.exe
+*.out
+
+# Environment files
+.env
+.env.local
+
+# macOS artifacts
+.DS_Store
