@@ -23,6 +23,11 @@ const (
 	codeCanceled         = "canceled"
 	codeMethodNotAllowed = "method_not_allowed"
 	codeInternalError    = "internal_error"
+	codeRequestTooLarge  = "request_too_large"
+
+	// maxRequestBodyBytes limits the size of incoming request bodies to prevent abuse.
+	// 1 MB should be more than sufficient for a JSON payload containing a URL.
+	maxRequestBodyBytes = 1 << 20 // 1 MB
 )
 
 func fetchHandler(service svc.Service) http.Handler {
@@ -42,12 +47,19 @@ func fetchHandler(service svc.Service) http.Handler {
 			return
 		}
 
+		// Limit request body size to prevent abuse
+		r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodyBytes)
 		defer r.Body.Close()
 
 		req, err := decodeFetchRequest(r.Body)
 		if err != nil {
 			if logger != nil {
 				logger.Warn("invalid fetch request payload", "error", err)
+			}
+			// Check if error is due to request body being too large
+			if err.Error() == "request body too large" {
+				renderProblem(w, r, http.StatusRequestEntityTooLarge, codeRequestTooLarge, "request body exceeds maximum allowed size")
+				return
 			}
 			renderProblem(w, r, http.StatusBadRequest, codeInvalidRequest, err.Error())
 			return
@@ -95,6 +107,11 @@ func decodeFetchRequest(body io.Reader) (fetchRequest, error) {
 	if err := decoder.Decode(&req); err != nil {
 		if errors.Is(err, io.EOF) {
 			return fetchRequest{}, errors.New("body must not be empty")
+		}
+		// Check if error is due to request body being too large
+		var maxBytesErr *http.MaxBytesError
+		if errors.As(err, &maxBytesErr) {
+			return fetchRequest{}, errors.New("request body too large")
 		}
 		return fetchRequest{}, err
 	}
