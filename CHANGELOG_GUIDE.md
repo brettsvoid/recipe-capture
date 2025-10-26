@@ -1,26 +1,28 @@
 # Changelog Generation Guide
 
-This project uses [Conventional Commits](https://www.conventionalcommits.org/) to enable automated changelog generation.
+This project uses [Conventional Commits](https://www.conventionalcommits.org/) and **git-cliff** for automated changelog generation.
 
 ## Quick Start
 
-### Option 1: Using git-cliff (Recommended)
+### Installation
 
-**Install git-cliff:**
+git-cliff should already be installed on macOS via Homebrew:
+
 ```bash
-# macOS
-brew install git-cliff
+# Check if installed
+git-cliff --version
 
-# or with cargo
-cargo install git-cliff
+# Install if needed
+brew install git-cliff
 ```
 
-**Generate changelog:**
+### Generate Changelog
+
 ```bash
 # Generate full changelog
 git-cliff -o CHANGELOG.md
 
-# Generate changelog for unreleased commits
+# Generate changelog for unreleased commits only
 git-cliff --unreleased
 
 # Generate changelog since last tag
@@ -28,187 +30,58 @@ git-cliff --latest
 
 # Preview without writing to file
 git-cliff --unreleased --stdout
+
+# Generate for specific version
+git-cliff --tag v1.0.0 -o CHANGELOG.md
 ```
 
-**Configuration:**
+### Configuration
+
 The project includes `cliff.toml` which configures:
 - Commit grouping (Features, Bug Fixes, Documentation, etc.)
 - Changelog format (Keep a Changelog style)
 - Semantic versioning integration
+- Tag pattern matching
 
-### Option 2: Using conventional-changelog (Node.js)
+## Release Workflow
 
-**Install:**
-```bash
-npm install -g conventional-changelog-cli
-```
-
-**Generate changelog:**
-```bash
-# Generate/update CHANGELOG.md
-conventional-changelog -p angular -i CHANGELOG.md -s
-
-# Generate for first release
-conventional-changelog -p angular -i CHANGELOG.md -s -r 0
-```
-
-### Option 3: Manual Generation Script
-
-Use the included script:
+### Manual Release
 
 ```bash
-#!/bin/bash
-# scripts/generate-changelog.sh
-
-echo "# Changelog"
-echo ""
-echo "All notable changes to this project will be documented in this file."
-echo ""
-echo "## [Unreleased]"
-echo ""
-
-# Features
-features=$(git log --oneline --grep="^feat" --format="- %s" | sed 's/^feat: //' | sed 's/^feat(/(/')
-if [ ! -z "$features" ]; then
-    echo "### Features"
-    echo "$features"
-    echo ""
-fi
-
-# Bug Fixes
-fixes=$(git log --oneline --grep="^fix" --format="- %s" | sed 's/^fix: //' | sed 's/^fix(/(/')
-if [ ! -z "$fixes" ]; then
-    echo "### Bug Fixes"
-    echo "$fixes"
-    echo ""
-fi
-
-# Performance
-perf=$(git log --oneline --grep="^perf" --format="- %s" | sed 's/^perf: //' | sed 's/^perf(/(/')
-if [ ! -z "$perf" ]; then
-    echo "### Performance"
-    echo "$perf"
-    echo ""
-fi
-
-# Refactoring
-refactor=$(git log --oneline --grep="^refactor" --format="- %s" | sed 's/^refactor: //' | sed 's/^refactor(/(/')
-if [ ! -z "$refactor" ]; then
-    echo "### Refactoring"
-    echo "$refactor"
-    echo ""
-fi
-
-# Documentation
-docs=$(git log --oneline --grep="^docs" --format="- %s" | sed 's/^docs: //' | sed 's/^docs(/(/')
-if [ ! -z "$docs" ]; then
-    echo "### Documentation"
-    echo "$docs"
-    echo ""
-fi
-
-# Tests
-tests=$(git log --oneline --grep="^test" --format="- %s" | sed 's/^test: //' | sed 's/^test(/(/')
-if [ ! -z "$tests" ]; then
-    echo "### Testing"
-    echo "$tests"
-    echo ""
-fi
-
-# Chores
-chores=$(git log --oneline --grep="^chore" --format="- %s" | sed 's/^chore: //' | sed 's/^chore(/(/')
-if [ ! -z "$chores" ]; then
-    echo "### Miscellaneous"
-    echo "$chores"
-    echo ""
-fi
-```
-
-## Workflow with Releases
-
-### 1. Make changes and commit using conventional commits
-```bash
+# 1. Make changes using conventional commits
 git commit -m "feat: add new feature"
 git commit -m "fix: resolve bug"
-```
 
-### 2. Generate changelog
-```bash
-# Using git-cliff
+# 2. Generate changelog for new version
 git-cliff --tag v1.0.0 -o CHANGELOG.md
-```
 
-### 3. Create a git tag
-```bash
+# 3. Commit changelog
+git add CHANGELOG.md
+git commit -m "chore(release): v1.0.0"
+
+# 4. Create git tag
 git tag -a v1.0.0 -m "Release v1.0.0"
-```
 
-### 4. Push with tags
-```bash
+# 5. Push with tags
 git push --follow-tags
 ```
 
-## Automated Release Workflow
+### Using Release Script (Recommended)
 
-For fully automated releases, consider:
+The project includes `scripts/release.sh` which automates the entire process:
 
-### semantic-release (Node.js)
-Automatically determines version, generates changelog, and creates releases.
-
-**Install:**
 ```bash
-npm install -D semantic-release @semantic-release/git @semantic-release/changelog
+./scripts/release.sh
 ```
 
-**Configuration (.releaserc.json):**
-```json
-{
-  "branches": ["main"],
-  "plugins": [
-    "@semantic-release/commit-analyzer",
-    "@semantic-release/release-notes-generator",
-    "@semantic-release/changelog",
-    "@semantic-release/git",
-    "@semantic-release/github"
-  ]
-}
-```
+This script will:
+1. Determine the next version automatically
+2. Show preview of changes
+3. Generate CHANGELOG.md
+4. Create commit and tag
+5. Provide push instructions
 
-### GitHub Actions Integration
-
-Create `.github/workflows/release.yml`:
-
-```yaml
-name: Release
-
-on:
-  push:
-    branches: [main]
-
-jobs:
-  release:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v3
-        with:
-          fetch-depth: 0
-
-      - name: Generate changelog
-        uses: orhun/git-cliff-action@v2
-        with:
-          config: cliff.toml
-          args: --verbose
-        env:
-          OUTPUT: CHANGELOG.md
-
-      - name: Commit changelog
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add CHANGELOG.md
-          git commit -m "docs: update CHANGELOG.md" || echo "No changes"
-          git push
-```
+See `VERSIONING_GUIDE.md` for complete details.
 
 ## Changelog Format
 
@@ -216,6 +89,8 @@ This project follows [Keep a Changelog](https://keepachangelog.com/) format:
 
 ```markdown
 # Changelog
+
+All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
@@ -229,30 +104,140 @@ This project follows [Keep a Changelog](https://keepachangelog.com/) format:
 
 ### Features
 - Initial release features
+- Another feature
+
+### Bug Fixes
+- Important bug fix
 ```
+
+## Commit Types and Sections
+
+git-cliff groups commits into sections based on type:
+
+| Commit Type | Changelog Section | Example |
+|-------------|------------------|---------|
+| `feat:` | Features | `feat: add user authentication` |
+| `fix:` | Bug Fixes | `fix: resolve memory leak` |
+| `perf:` | Performance | `perf: optimize database queries` |
+| `refactor:` | Refactoring | `refactor: simplify error handling` |
+| `docs:` | Documentation | `docs: update API documentation` |
+| `test:` | Testing | `test: add integration tests` |
+| `build:` | Build System | `build: update dependencies` |
+| `ci:` | CI/CD | `ci: add release workflow` |
+| `chore:` | Miscellaneous Tasks | `chore: update .gitignore` |
 
 ## Version Numbering
 
 Follows [Semantic Versioning](https://semver.org/):
 
-- **MAJOR** (1.0.0): Breaking changes (feat!, fix!, refactor! with BREAKING CHANGE)
-- **MINOR** (0.1.0): New features (feat)
-- **PATCH** (0.0.1): Bug fixes (fix)
+- **MAJOR** (1.0.0): Breaking changes (`feat!:`, `fix!:`, or `BREAKING CHANGE:` footer)
+- **MINOR** (0.1.0): New features (`feat:`)
+- **PATCH** (0.0.1): Bug fixes (`fix:`, `perf:`)
 
-Commit types that don't trigger releases:
-- `docs`, `test`, `chore`, `refactor`, `perf`, `style`, `build`, `ci`
+Commit types that don't trigger version bumps:
+- `docs`, `test`, `chore`, `refactor`, `style`, `build`, `ci`
+
+## GitHub Actions Integration
+
+Automate changelog generation on releases:
+
+```yaml
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+        with:
+          fetch-depth: 0
+
+      - name: Generate changelog
+        uses: orhun/git-cliff-action@v2
+        with:
+          config: cliff.toml
+          args: --latest --strip header
+        env:
+          OUTPUT: RELEASE_NOTES.md
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v1
+        with:
+          body_path: RELEASE_NOTES.md
+```
+
+## Advanced Usage
+
+### Include/Exclude Commits
+
+```bash
+# Only show commits with 'feat' or 'fix'
+git-cliff --include-path 'feat/*' --include-path 'fix/*'
+
+# Exclude specific commits
+git-cliff --skip-commit 'chore*'
+```
+
+### Custom Date Range
+
+```bash
+# Changelog between two tags
+git-cliff v1.0.0..v2.0.0
+
+# Changelog for last 30 days
+git-cliff --since '30 days ago'
+```
+
+### Different Output Formats
+
+```bash
+# JSON output
+git-cliff --output-format json
+
+# GitHub release format
+git-cliff --strip header,footer
+```
 
 ## Tips
 
-1. **Review before releasing**: Always review the generated changelog
+1. **Review before committing**: Always review generated changelog for accuracy
 2. **Edit if needed**: Changelogs can be manually edited for clarity
-3. **Group related commits**: Use scopes to group related changes
-4. **Breaking changes**: Always document with `BREAKING CHANGE:` footer
+3. **Use scopes**: Group related changes with scopes (e.g., `feat(api):`, `fix(ui):`)
+4. **Document breaking changes**: Always include `BREAKING CHANGE:` footer for major changes
 5. **Keep it updated**: Generate changelog regularly, not just at release time
+6. **Link issues**: Reference issues in commits for automatic linking in changelog
+
+## Scoped Commits Example
+
+Use scopes to provide better context:
+
+```bash
+git commit -m "feat(api): add user authentication endpoint"
+git commit -m "fix(ui): resolve button alignment issue"
+git commit -m "perf(database): optimize query performance"
+```
+
+This generates a more organized changelog:
+
+```markdown
+### Features
+- **(api)** add user authentication endpoint
+
+### Bug Fixes
+- **(ui)** resolve button alignment issue
+
+### Performance
+- **(database)** optimize query performance
+```
 
 ## References
 
+- [git-cliff Documentation](https://git-cliff.org/)
 - [Conventional Commits](https://www.conventionalcommits.org/)
 - [Keep a Changelog](https://keepachangelog.com/)
 - [Semantic Versioning](https://semver.org/)
-- [git-cliff](https://git-cliff.org/)
