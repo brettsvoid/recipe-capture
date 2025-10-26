@@ -2,7 +2,6 @@ package config
 
 import (
 	"fmt"
-	"log"
 	"os"
 	"strconv"
 	"time"
@@ -38,21 +37,42 @@ func (c Config) Addr() string {
 }
 
 // Load returns configuration using defaults and environment variables.
-func Load() Config {
+// Returns an error if any environment variable has an invalid value.
+func Load() (Config, error) {
+	port, err := getEnvInt("HTTP_PORT", 8080)
+	if err != nil {
+		return Config{}, fmt.Errorf("config: %w", err)
+	}
+
+	readTimeout, err := getEnvDuration("HTTP_READ_TIMEOUT", 15*time.Second)
+	if err != nil {
+		return Config{}, fmt.Errorf("config: %w", err)
+	}
+
+	writeTimeout, err := getEnvDuration("HTTP_WRITE_TIMEOUT", 30*time.Second)
+	if err != nil {
+		return Config{}, fmt.Errorf("config: %w", err)
+	}
+
+	idleTimeout, err := getEnvDuration("HTTP_IDLE_TIMEOUT", 60*time.Second)
+	if err != nil {
+		return Config{}, fmt.Errorf("config: %w", err)
+	}
+
 	cfg := Config{
 		Server: ServerConfig{
 			Host:         getEnv("HTTP_HOST", "0.0.0.0"),
-			Port:         getEnvInt("HTTP_PORT", 8080),
-			ReadTimeout:  getEnvDuration("HTTP_READ_TIMEOUT", 15*time.Second),
-			WriteTimeout: getEnvDuration("HTTP_WRITE_TIMEOUT", 30*time.Second),
-			IdleTimeout:  getEnvDuration("HTTP_IDLE_TIMEOUT", 60*time.Second),
+			Port:         port,
+			ReadTimeout:  readTimeout,
+			WriteTimeout: writeTimeout,
+			IdleTimeout:  idleTimeout,
 		},
 		Log: LoggerConfig{
 			Level: getEnv("LOG_LEVEL", "info"),
 		},
 	}
 
-	return cfg
+	return cfg, nil
 }
 
 func getEnv(key, fallback string) string {
@@ -63,28 +83,26 @@ func getEnv(key, fallback string) string {
 	return val
 }
 
-func getEnvInt(key string, fallback int) int {
+func getEnvInt(key string, fallback int) (int, error) {
 	valStr := os.Getenv(key)
 	if valStr == "" {
-		return fallback
+		return fallback, nil
 	}
 	val, err := strconv.Atoi(valStr)
 	if err != nil {
-		log.Printf("invalid int for %s: %v; using fallback %d", key, err, fallback)
-		return fallback
+		return 0, fmt.Errorf("invalid int for %s: %w", key, err)
 	}
-	return val
+	return val, nil
 }
 
-func getEnvDuration(key string, fallback time.Duration) time.Duration {
+func getEnvDuration(key string, fallback time.Duration) (time.Duration, error) {
 	valStr := os.Getenv(key)
 	if valStr == "" {
-		return fallback
+		return fallback, nil
 	}
 	val, err := time.ParseDuration(valStr)
 	if err != nil {
-		log.Printf("invalid duration for %s: %v; using fallback %s", key, err, fallback)
-		return fallback
+		return 0, fmt.Errorf("invalid duration for %s: %w", key, err)
 	}
-	return val
+	return val, nil
 }
