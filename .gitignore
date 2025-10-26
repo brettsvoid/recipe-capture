@@ -1,16 +1,34 @@
-# Go build caches
+# Binaries
+recipe-capture
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Test binary
+*.test
+
+# Output of the go coverage tool
+*.out
+
+# Go workspace file
+go.work
+
+# Dependency directories
+vendor/
+node_modules/
+
+# Go build cache
 .gocache/
 .gomodcache/
 
-# Binaries and build outputs
-bin/
-*.test
-*.exe
-*.out
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
 
-# Environment files
-.env
-.env.local
-
-# macOS artifacts
+# OS
 .DS_Store
