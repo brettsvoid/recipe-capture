@@ -32,7 +32,11 @@ func main() {
 	mux := http.NewServeMux()
 	apirecipes.Register(mux, service)
 
-	handler := middleware.RequestID(middleware.Logging(logger)(mux))
+	handler := middleware.Recovery(logger)(
+		middleware.RequestID(
+			middleware.Logging(logger)(mux),
+		),
+	)
 
 	server := &http.Server{
 		Addr:         cfg.Addr(),
